@@ -8,7 +8,7 @@
     <application
         android:label="منزّل الوسائط"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher"
+        android:icon="@drawable/ic_launcher"
         android:extractNativeLibs="true"
         android:requestLegacyExternalStorage="true">
         <activity
