@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:open_filex/open_filex.dart';
 import 'package:provider/provider.dart';
-import 'package:share_plus/share_plus.dart';
 
 import '../controllers/download_controller.dart';
 import '../models/download_item.dart';
@@ -151,10 +151,22 @@ class DownloadTaskTile extends StatelessWidget {
                 if (item.status == DownloadStatus.completed &&
                     item.filePath != null) ...[
                   TextButton.icon(
-                    onPressed: () => Share.shareXFiles([XFile(item.filePath!)]),
-                    icon: const Icon(Icons.share_outlined, size: 18),
-                    label: const Text('مشاركة'),
+                    onPressed: () async {
+                      await Clipboard.setData(
+                        ClipboardData(text: item.filePath!),
+                      );
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('تم نسخ مسار الملف'),
+                          behavior: SnackBarBehavior.floating,
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.copy_rounded, size: 18),
+                    label: const Text('نسخ المسار'),
                   ),
+                  const SizedBox(width: 6),
                   FilledButton.tonalIcon(
                     onPressed: () => OpenFilex.open(item.filePath!),
                     icon: const Icon(Icons.play_arrow_rounded, size: 18),
