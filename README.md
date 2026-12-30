@@ -1,2 +1,43 @@
-# ytdlp-flutter-downloader
-Modern Flutter &amp; Dart media downloader app powered by yt-dlp with Material 3 dark/light UI and Arabic RTL support.
+# تطبيق التنزيل (yt-dlp Flutter Downloader)
+
+تطبيق تنزيل وسائط احترافي مبني بلغة **Dart & Flutter** ويعتمد على أداة **yt-dlp**، مع واجهة عربية (RTL) عصرية بنظام **Material 3** ودعم الوضع الداكن والفاتح.
+
+## المميزات الرئيسية
+- **جلب بيانات حقيقية عبر `yt-dlp -J`**: عرض الصورة المصغرة، العنوان، القناة، المدة، وقائمة الجودات المتاحة.
+- **دعم الفيديو والصوت**: اختيار صيغة وجودة التنزيل (أفضل جودة، 1080p، 720p، 480p، أو صوت فقط M4A/MP3).
+- **تتبع التقدم الفعلي**: قراءة مخرجات `yt-dlp --newline` مباشرة لعرض النسبة المئوية، السرعة، والوقت المتبقي (ETA).
+- **شاشة تنزيلات كاملة وقابلة للتمرير**: تبويبات للتنزيلات النشطة والمكتملة والكل، مع أزرار الإلغاء، إعادة المحاولة، الفتح، المشاركة، والحذف.
+- **مجلد حفظ مخصص**: يحفظ الملفات تلقائياً في مجلد `/storage/emulated/0/Download/YtdlpDownloader` على أندرويد (أو مجلد Downloads على سطح المكتب).
+- **التحكم في التزامن**: تحديد الحد الأقصى للتنزيلات المتزامنة من الإعدادات لتجنب الأخطاء أو انقطاع التحميل.
+- **إعدادات مرنة**: التبديل بين الوضع الداكن والفاتح، تحديد مسار `yt-dlp` مخصص، واختيار الجودة الافتراضية.
+
+## هيكل المشروع
+```text
+lib/
+├── main.dart
+├── controllers/
+│   └── download_controller.dart
+├── models/
+│   └── download_item.dart
+├── screens/
+│   ├── home_screen.dart
+│   ├── downloads_screen.dart
+│   └── settings_screen.dart
+├── services/
+│   ├── storage_service.dart
+│   └── ytdlp_service.dart
+└── widgets/
+    ├── download_task_tile.dart
+    └── media_preview_card.dart
+```
+
+## التشغيل
+1. تأكد من تثبيت Flutter SDK (3.19 أو أحدث).
+2. تأكد من وجود أداة `yt-dlp` في النظام (على سطح المكتب) أو توفير مسارها عبر الإعدادات (على أندرويد).
+3. نفذ الأوامر:
+   ```bash
+   flutter pub get
+   flutter run
+   ```
+
+> **ملاحظة لأندرويد:** يتطلب تشغيل `yt-dlp` محلياً على أندرويد إما تضمين ملف `yt-dlp` مع بيئة Python (مثل `youtubedl-android` أو `Chaquopy`) أو تمرير مسار ثنائي صالح في صفحة الإعدادات.
