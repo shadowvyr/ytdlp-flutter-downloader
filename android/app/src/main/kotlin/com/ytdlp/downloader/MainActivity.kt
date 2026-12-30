@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.media.MediaScannerConnection
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.os.Handler
@@ -15,6 +16,7 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.lang.reflect.InvocationTargetException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -40,6 +42,9 @@ class MainActivity : FlutterActivity() {
 
     @Volatile
     private var isFfmpegInitialized = false
+
+    @Volatile
+    private var ffmpegError: String? = null
 
     @Volatile
     private var isDestroyed = false
@@ -163,6 +168,7 @@ class MainActivity : FlutterActivity() {
                                         "available" to true,
                                         "version" to version,
                                         "hasFfmpeg" to isFfmpegInitialized,
+                                        "ffmpegError" to ffmpegError,
                                         "error" to null
                                     )
                                 )
@@ -173,6 +179,7 @@ class MainActivity : FlutterActivity() {
                                         "available" to false,
                                         "version" to null,
                                         "hasFfmpeg" to false,
+                                        "ffmpegError" to ffmpegError,
                                         "error" to (e.message ?: "init_failed")
                                     )
                                 )
@@ -549,9 +556,52 @@ class MainActivity : FlutterActivity() {
             }
             ffmpegClass.getMethod("init", Context::class.java)
                 .invoke(instance, applicationContext)
+            ffmpegError = null
             true
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            ffmpegError = buildFfmpegDiagnostics(t)
             false
         }
+    }
+
+    private fun buildFfmpegDiagnostics(t: Throwable): String {
+        val errorChain = formatThrowableChain(t)
+        val nativeInfo = try {
+            val dir = File(applicationInfo.nativeLibraryDir)
+            val allFiles = dir.list()?.sorted() ?: emptyList()
+            val ffmpegFiles = allFiles.filter { it.contains("ffmpeg", ignoreCase = true) }
+            if (ffmpegFiles.isEmpty()) {
+                "nativeLibDir(${dir.name}, total=${allFiles.size}): none matching ffmpeg"
+            } else {
+                "nativeLibDir(${dir.name}): ${ffmpegFiles.joinToString(", ")}"
+            }
+        } catch (e: Throwable) {
+            "nativeLibDir check failed: ${e.javaClass.simpleName}"
+        }
+        val abis = "ABIs: ${Build.SUPPORTED_ABIS.joinToString(", ")}"
+        return "$errorChain\n$nativeInfo\n$abis"
+    }
+
+    private fun formatThrowableChain(t: Throwable): String {
+        val parts = mutableListOf<String>()
+        var current: Throwable? = t
+        var depth = 0
+        while (current != null && depth < 4) {
+            val next = if (current is InvocationTargetException && current.targetException != null) {
+                current.targetException
+            } else {
+                current.cause
+            }
+            val msg = current.message?.trim()?.takeIf { it.isNotEmpty() }
+            val entry = if (msg != null) {
+                "${current.javaClass.name}: $msg"
+            } else {
+                current.javaClass.name
+            }
+            parts.add(entry)
+            current = if (next !== current) next else null
+            depth++
+        }
+        return parts.joinToString("\n-> ")
     }
 }

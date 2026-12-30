@@ -29,6 +29,7 @@ class DownloadController extends ChangeNotifier {
   String? _ytdlpVersion;
   bool _ytdlpAvailable = false;
   bool _hasFfmpeg = false;
+  String? _ffmpegError;
   bool _isUpdatingEngine = false;
   String? _engineUpdateMessage;
   bool _engineUpdateSucceeded = false;
@@ -54,6 +55,7 @@ class DownloadController extends ChangeNotifier {
   String? get rawYtdlpVersion => _ytdlpVersion;
   bool get ytdlpAvailable => _ytdlpAvailable;
   bool get hasFfmpeg => _hasFfmpeg;
+  String? get ffmpegError => _ffmpegError;
   bool get isUpdatingEngine => _isUpdatingEngine;
   String? get engineUpdateMessage => _engineUpdateMessage;
   bool get engineUpdateSucceeded => _engineUpdateSucceeded;
@@ -132,6 +134,10 @@ class DownloadController extends ChangeNotifier {
     _ytdlpAvailable = status.available;
     _ytdlpVersion = status.version;
     _hasFfmpeg = status.hasFfmpeg;
+    _ffmpegError =
+        (status.ffmpegError != null && status.ffmpegError!.isNotEmpty)
+            ? status.ffmpegError
+            : null;
     _safeNotify();
   }
 

@@ -12,12 +12,14 @@ class EngineStatus {
   final bool available;
   final String? version;
   final bool hasFfmpeg;
+  final String? ffmpegError;
   final String? error;
 
   const EngineStatus({
     required this.available,
     required this.version,
     required this.hasFfmpeg,
+    this.ffmpegError,
     this.error,
   });
 }
@@ -160,10 +162,14 @@ class YtdlpService {
             await _channel.invokeMapMethod<String, dynamic>('getEngineStatus');
         if (raw != null) {
           final version = (raw['version'] as String?)?.trim();
+          final ffmpegError = (raw['ffmpegError'] as String?)?.trim();
           return EngineStatus(
             available: raw['available'] as bool? ?? false,
             version: (version != null && version.isNotEmpty) ? version : null,
             hasFfmpeg: raw['hasFfmpeg'] as bool? ?? false,
+            ffmpegError: (ffmpegError != null && ffmpegError.isNotEmpty)
+                ? ffmpegError
+                : null,
             error: raw['error'] as String?,
           );
         }

@@ -70,6 +70,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           String ytdlpVersion,
           bool ytdlpAvailable,
           bool hasFfmpeg,
+          String? ffmpegError,
           bool isUpdatingEngine,
           String? engineUpdateMessage,
           String downloadDirectory,
@@ -82,6 +83,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ytdlpVersion: c.ytdlpVersion,
         ytdlpAvailable: c.ytdlpAvailable,
         hasFfmpeg: c.hasFfmpeg,
+        ffmpegError: c.ffmpegError,
         isUpdatingEngine: c.isUpdatingEngine,
         engineUpdateMessage: c.engineUpdateMessage,
         downloadDirectory: c.downloadDirectory,
@@ -226,6 +228,78 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ? 'مفعّل (دمج + MP3)'
                         : 'غير متاح (جودة مدمجة فقط)',
                   ),
+                  if (Platform.isAndroid &&
+                      !state.hasFfmpeg &&
+                      state.ffmpegError != null &&
+                      state.ffmpegError!.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: Colors.amber.withOpacity(0.10),
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: Colors.amber.withOpacity(0.32),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              const Icon(
+                                Icons.bug_report_outlined,
+                                size: 16,
+                                color: Colors.amber,
+                              ),
+                              const SizedBox(width: 6),
+                              const Expanded(
+                                child: Text(
+                                  'سبب عدم تفعيل FFmpeg:',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: Colors.amber,
+                                  ),
+                                ),
+                              ),
+                              TextButton.icon(
+                                onPressed: () async {
+                                  await Clipboard.setData(
+                                    ClipboardData(text: state.ffmpegError!),
+                                  );
+                                  if (!context.mounted) return;
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text('تم نسخ تفاصيل خطأ FFmpeg'),
+                                    ),
+                                  );
+                                },
+                                icon: const Icon(Icons.copy_rounded, size: 15),
+                                label: const Text('نسخ'),
+                                style: TextButton.styleFrom(
+                                  visualDensity: VisualDensity.compact,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 6),
+                          Directionality(
+                            textDirection: TextDirection.ltr,
+                            child: SelectableText(
+                              state.ffmpegError!,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                fontFamily: 'monospace',
+                                fontSize: 11,
+                                height: 1.35,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                   if (Platform.isAndroid) ...[
                     const SizedBox(height: 14),
                     SizedBox(
@@ -433,8 +507,12 @@ class _InfoRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, size: 18, color: color),
+        Padding(
+          padding: const EdgeInsets.only(top: 2),
+          child: Icon(icon, size: 18, color: color),
+        ),
         const SizedBox(width: 8),
         Text(
           '$label:',
@@ -445,7 +523,8 @@ class _InfoRow extends StatelessWidget {
           child: Text(
             value,
             style: TextStyle(color: color, fontWeight: FontWeight.w500),
-            overflow: TextOverflow.ellipsis,
+            maxLines: 2,
+            softWrap: true,
             textAlign: TextAlign.end,
           ),
         ),
