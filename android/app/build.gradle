@@ -4,6 +4,12 @@ plugins {
     id "dev.flutter.flutter-gradle-plugin"
 }
 
+// Resolve yt-dlp Android artifacts from Maven Central.
+repositories {
+    google()
+    mavenCentral()
+}
+
 android {
     namespace "com.ytdlp.downloader"
     compileSdk flutter.compileSdkVersion
@@ -50,4 +56,7 @@ flutter {
 dependencies {
     implementation 'io.github.junkfood02.youtubedl-android:library:0.18.1'
     implementation 'io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1'
+
+    // FlutterActivity exposes LifecycleOwner as a supertype.
+    implementation 'androidx.lifecycle:lifecycle-common:2.8.7'
 }
