@@ -49,12 +49,13 @@ class MainActivity : FlutterActivity() {
         private val ALLOWED_AUDIO_EXTENSIONS = setOf("mp3", "m4a")
         private val FALLBACK_MEDIA_EXTENSIONS = listOf("mp4", "mkv", "webm", "m4a", "mp3", "opus")
 
-        private val MERGER_REGEX = Regex("""\[Merger\] Merging formats into "(.+)"""")
-        private val MOVE_FILES_REGEX = Regex("""\[MoveFiles\] Moving file ".+" to "(.+)"""")
-        private val EXTRACT_AUDIO_REGEX = Regex("""\[ExtractAudio\] Destination:\s*(.+)""")
-        private val VIDEO_CONVERT_REGEX = Regex("""\[VideoConvertor\] Destination:\s*(.+)""")
-        private val DOWNLOAD_DEST_REGEX = Regex("""\[download\] Destination:\s*(.+)""")
-        private val ALREADY_REGEX = Regex("""\[download\]\s+(.+?)\s+has already been downloaded""")
+        private val MERGER_REGEX = Regex("\\[Merger\\] Merging formats into \"(.+)\"")
+        private val MOVE_FILES_REGEX = Regex("\\[MoveFiles\\] Moving file \".+\" to \"(.+)\"")
+        private val EXTRACT_AUDIO_REGEX = Regex("\\[ExtractAudio\\] Destination:\\s*(.+)")
+        private val VIDEO_CONVERT_REGEX = Regex("\\[VideoConvertor\\] Destination:\\s*(.+)")
+        private val DOWNLOAD_DEST_REGEX = Regex("\\[download\\] Destination:\\s*(.+)")
+        private val ALREADY_REGEX = Regex("\\[download\\]\\s+(.+?)\\s+has already been downloaded")
+        private val TEMP_FORMAT_SUFFIX_REGEX = Regex("\\.f\\d+$")
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -427,7 +428,7 @@ class MainActivity : FlutterActivity() {
         // After merging/converting, the temporary stream extension may no longer exist.
         val parent = candidate.parentFile ?: outputDir
         val baseName = candidate.nameWithoutExtension
-            .replace(Regex("""\.f\d+$"""), "")
+            .replace(TEMP_FORMAT_SUFFIX_REGEX, "")
         if (baseName.isNotEmpty() && parent.exists()) {
             for (ext in FALLBACK_MEDIA_EXTENSIONS) {
                 val alt = File(parent, "$baseName.$ext")

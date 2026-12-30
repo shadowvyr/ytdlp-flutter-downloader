@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../controllers/download_controller.dart';
+import '../models/download_item.dart';
 import '../utils/format_utils.dart';
 import '../widgets/media_preview_card.dart';
 
@@ -112,6 +113,8 @@ class HomeScreenState extends State<HomeScreen> {
           int activeCount,
           int completedCount,
           String downloadDir,
+          MediaInfo? preview,
+          MediaFormatOption? selectedFormat,
         })>(
       (c) => (
         ytdlpAvailable: c.ytdlpAvailable,
@@ -125,15 +128,12 @@ class HomeScreenState extends State<HomeScreen> {
         activeCount: c.activeCount,
         completedCount: c.completedCount,
         downloadDir: c.downloadDirectory,
+        preview: c.currentPreview,
+        selectedFormat: c.selectedFormat,
       ),
     );
 
     final controller = context.read<DownloadController>();
-    final preview = context.select<DownloadController, dynamic>(
-      (c) => (c.currentPreview, c.selectedFormat),
-    );
-    final currentPreview = preview.$1;
-    final selectedFormat = preview.$2;
 
     return GestureDetector(
       onTap: () => FocusScope.of(context).unfocus(),
@@ -336,11 +336,11 @@ class HomeScreenState extends State<HomeScreen> {
                 onRetry: _fetch,
               ),
             ],
-            if (currentPreview != null) ...[
+            if (state.preview != null) ...[
               const SizedBox(height: 18),
               MediaPreviewCard(
-                info: currentPreview,
-                selectedFormat: selectedFormat,
+                info: state.preview!,
+                selectedFormat: state.selectedFormat,
                 hasFfmpeg: state.hasFfmpeg,
                 isEnqueuing: _isEnqueuing,
                 onSelectFormat: controller.selectFormat,
