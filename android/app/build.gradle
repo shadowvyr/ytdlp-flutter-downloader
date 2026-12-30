@@ -39,12 +39,17 @@ android {
     packagingOptions {
         jniLibs {
             useLegacyPackaging = true
+            pickFirsts.add('**/libc++_shared.so')
+            keepDebugSymbols.add('**/*.zip.so')
         }
     }
 
     buildTypes {
         release {
             signingConfig signingConfigs.debug
+            minifyEnabled false
+            shrinkResources false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
 }
@@ -55,8 +60,9 @@ flutter {
 
 dependencies {
     implementation 'io.github.junkfood02.youtubedl-android:library:0.18.1'
-    // Automatically loads ffmpeg-0.18.1.aar (or extracted .jar) if placed in android/app/libs/.
-    implementation fileTree(dir: 'libs', include: ['*.jar', '*.aar'])
+    implementation 'io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1'
+    // Keep support for optional local .jar files without conflicting with Maven ffmpeg AAR.
+    implementation fileTree(dir: 'libs', include: ['*.jar'])
 
     // FlutterActivity exposes LifecycleOwner as a supertype.
     implementation 'androidx.lifecycle:lifecycle-common:2.8.7'
