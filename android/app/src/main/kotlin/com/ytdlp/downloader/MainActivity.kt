@@ -1,8 +1,8 @@
 package com.ytdlp.downloader
 
+import android.content.Context
 import android.os.Handler
 import android.os.Looper
-import com.yausername.ffmpeg.FFmpeg
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
 import io.flutter.embedding.android.FlutterActivity
@@ -22,6 +22,9 @@ class MainActivity : FlutterActivity() {
 
     @Volatile
     private var isEngineInitialized = false
+
+    @Volatile
+    private var isFfmpegInitialized = false
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -106,25 +109,36 @@ class MainActivity : FlutterActivity() {
                                     dir.mkdirs()
                                 }
 
+                                val effectiveFormat = if (!isFfmpegInitialized && format.contains("+")) {
+                                    format.split("/")
+                                        .filter { !it.contains("+") }
+                                        .joinToString("/")
+                                        .ifBlank {
+                                            if (isAudioOnly) "bestaudio[ext=m4a]/bestaudio/best"
+                                            else "best[ext=mp4]/best"
+                                        }
+                                } else {
+                                    format
+                                }
+
                                 val request = YoutubeDLRequest(url)
                                 request.addOption("--no-playlist")
                                 request.addOption("--no-mtime")
                                 request.addOption("--newline")
-                                request.addOption("-f", format)
+                                request.addOption("-f", effectiveFormat)
                                 request.addOption("-o", "$outputDir/%(title).80s [%(id)s].%(ext)s")
 
-                                if (isAudioOnly && (extension == "mp3" || extension == "m4a")) {
+                                if (isFfmpegInitialized && isAudioOnly && (extension == "mp3" || extension == "m4a")) {
                                     request.addOption("-x")
                                     request.addOption("--audio-format", extension)
                                 }
 
                                 var lastPath: String? = null
                                 YoutubeDL.getInstance().execute(request, taskId) { progress, _, line ->
-                                    val safeLine = line ?: ""
-                                    if (safeLine.contains("Destination:")) {
-                                        lastPath = safeLine.substringAfter("Destination:").trim()
-                                    } else if (safeLine.contains("has already been downloaded")) {
-                                        lastPath = safeLine
+                                    if (line.contains("Destination:")) {
+                                        lastPath = line.substringAfter("Destination:").trim()
+                                    } else if (line.contains("has already been downloaded")) {
+                                        lastPath = line
                                             .substringAfter("[download]")
                                             .substringBefore("has already been downloaded")
                                             .trim()
@@ -134,7 +148,7 @@ class MainActivity : FlutterActivity() {
                                             mapOf(
                                                 "taskId" to taskId,
                                                 "progress" to progress.toDouble(),
-                                                "line" to safeLine
+                                                "line" to line
                                             )
                                         )
                                     }
@@ -168,11 +182,24 @@ class MainActivity : FlutterActivity() {
     private fun ensureInitialized() {
         if (!isEngineInitialized) {
             YoutubeDL.getInstance().init(applicationContext)
-            try {
-                FFmpeg.getInstance().init(applicationContext)
-            } catch (_: Exception) {
-            }
+            isFfmpegInitialized = initFfmpegIfAvailable()
             isEngineInitialized = true
+        }
+    }
+
+    private fun initFfmpegIfAvailable(): Boolean {
+        return try {
+            val ffmpegClass = Class.forName("com.yausername.ffmpeg.FFmpeg")
+            val instance = try {
+                ffmpegClass.getMethod("getInstance").invoke(null)
+            } catch (_: NoSuchMethodException) {
+                ffmpegClass.getField("INSTANCE").get(null)
+            }
+            ffmpegClass.getMethod("init", Context::class.java)
+                .invoke(instance, applicationContext)
+            true
+        } catch (_: Throwable) {
+            false
         }
     }
 }

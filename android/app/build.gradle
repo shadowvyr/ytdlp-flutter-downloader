@@ -55,8 +55,8 @@ flutter {
 
 dependencies {
     implementation 'io.github.junkfood02.youtubedl-android:library:0.18.1'
-    // Place the downloaded ffmpeg-0.18.1.aar inside android/app/libs/.
-    implementation files('libs/ffmpeg-0.18.1.aar')
+    // Automatically loads ffmpeg-0.18.1.aar (or extracted .jar) if placed in android/app/libs/.
+    implementation fileTree(dir: 'libs', include: ['*.jar', '*.aar'])
 
     // FlutterActivity exposes LifecycleOwner as a supertype.
     implementation 'androidx.lifecycle:lifecycle-common:2.8.7'
