@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../controllers/download_controller.dart';
@@ -27,9 +30,65 @@ class _SettingsScreenState extends State<SettingsScreen> {
     super.dispose();
   }
 
+  Future<void> _confirmClearHistory(DownloadController controller) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('مسح السجل'),
+        content: const Text(
+          'سيتم مسح التنزيلات المكتملة والفاشلة والملغاة من القائمة فقط، ولن تُحذف الملفات المحفوظة على جهازك.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('مسح'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      await controller.clearHistory();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تم مسح السجل')),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final controller = context.watch<DownloadController>();
+    final state = context.select<
+        DownloadController,
+        ({
+          ThemeMode themeMode,
+          int maxConcurrent,
+          String defaultQuality,
+          String ytdlpVersion,
+          bool ytdlpAvailable,
+          bool hasFfmpeg,
+          bool isUpdatingEngine,
+          String? engineUpdateMessage,
+          String downloadDirectory,
+          bool hasStoragePermission,
+        })>(
+      (c) => (
+        themeMode: c.themeMode,
+        maxConcurrent: c.maxConcurrent,
+        defaultQuality: c.defaultQuality,
+        ytdlpVersion: c.ytdlpVersion,
+        ytdlpAvailable: c.ytdlpAvailable,
+        hasFfmpeg: c.hasFfmpeg,
+        isUpdatingEngine: c.isUpdatingEngine,
+        engineUpdateMessage: c.engineUpdateMessage,
+        downloadDirectory: c.downloadDirectory,
+        hasStoragePermission: c.hasStoragePermission,
+      ),
+    );
+    final controller = context.read<DownloadController>();
     final theme = Theme.of(context);
 
     return Scaffold(
@@ -40,7 +99,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
         children: [
           Card(
             child: Padding(
@@ -73,7 +132,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         label: Text('النظام'),
                       ),
                     ],
-                    selected: {controller.themeMode},
+                    selected: {state.themeMode},
                     onSelectionChanged: (set) {
                       controller.setThemeMode(set.first);
                     },
@@ -90,26 +149,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        'الحد الأقصى للتنزيلات المتزامنة',
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.bold,
+                      Expanded(
+                        child: Text(
+                          'الحد الأقصى للتنزيلات المتزامنة',
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ),
+                      const SizedBox(width: 8),
                       Chip(
-                        label: Text('${controller.maxConcurrent}'),
+                        label: Text('${state.maxConcurrent}'),
                         visualDensity: VisualDensity.compact,
                       ),
                     ],
                   ),
                   Slider(
-                    value: controller.maxConcurrent.toDouble(),
+                    value: state.maxConcurrent.toDouble(),
                     min: 1,
                     max: 5,
                     divisions: 4,
-                    label: '${controller.maxConcurrent}',
+                    label: '${state.maxConcurrent}',
                     onChanged: (v) => controller.setMaxConcurrent(v.round()),
                   ),
                   const SizedBox(height: 8),
@@ -124,11 +185,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     spacing: 8,
                     runSpacing: 8,
                     children: [
-                      _qualityChip(controller, 'best', 'أفضل جودة'),
-                      _qualityChip(controller, 'video_1080', '1080p'),
-                      _qualityChip(controller, 'video_720', '720p'),
-                      _qualityChip(controller, 'audio_m4a', 'صوت M4A'),
-                      _qualityChip(controller, 'audio_mp3', 'صوت MP3'),
+                      _qualityChip(controller, state.defaultQuality, 'best', 'أفضل جودة'),
+                      _qualityChip(controller, state.defaultQuality, 'video_1080', '1080p'),
+                      _qualityChip(controller, state.defaultQuality, 'video_720', '720p'),
+                      _qualityChip(controller, state.defaultQuality, 'video_480', '480p'),
+                      _qualityChip(controller, state.defaultQuality, 'audio_m4a', 'صوت M4A'),
+                      _qualityChip(controller, state.defaultQuality, 'audio_mp3', 'صوت MP3'),
                     ],
                   ),
                 ],
@@ -148,108 +210,192 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       fontWeight: FontWeight.bold,
                     ),
                   ),
-                  const SizedBox(height: 6),
-                  Text('الإصدار الحالي: ${controller.ytdlpVersion}'),
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.icon(
-                      onPressed: controller.isUpdatingEngine
-                          ? null
-                          : () async {
-                              await controller.updateEngine();
-                              if (!context.mounted) return;
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    controller.engineUpdateMessage ?? 'انتهى تحديث المحرك.',
+                  const SizedBox(height: 10),
+                  _InfoRow(
+                    icon: Icons.memory_rounded,
+                    color: state.ytdlpAvailable ? Colors.green : Colors.orange,
+                    label: 'إصدار yt-dlp',
+                    value: state.ytdlpVersion,
+                  ),
+                  const SizedBox(height: 8),
+                  _InfoRow(
+                    icon: Icons.merge_type_rounded,
+                    color: state.hasFfmpeg ? Colors.green : Colors.amber,
+                    label: 'حالة FFmpeg',
+                    value: state.hasFfmpeg
+                        ? 'مفعّل (دمج + MP3)'
+                        : 'غير متاح (جودة مدمجة فقط)',
+                  ),
+                  if (Platform.isAndroid) ...[
+                    const SizedBox(height: 14),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        onPressed: state.isUpdatingEngine
+                            ? null
+                            : () async {
+                                await controller.updateEngine();
+                                if (!context.mounted) return;
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      controller.engineUpdateMessage ??
+                                          'انتهى تحديث المحرك.',
+                                    ),
                                   ),
-                                  behavior: SnackBarBehavior.floating,
+                                );
+                              },
+                        icon: state.isUpdatingEngine
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
                                 ),
-                              );
-                            },
-                      icon: controller.isUpdatingEngine
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.system_update_alt),
-                      label: Text(
-                        controller.isUpdatingEngine
-                            ? 'جارٍ تحديث المحرك...'
-                            : 'تحديث محرك yt-dlp',
+                              )
+                            : const Icon(Icons.system_update_alt_rounded),
+                        label: Text(
+                          state.isUpdatingEngine
+                              ? 'جارٍ تحديث المحرك...'
+                              : 'تحديث محرك yt-dlp',
+                        ),
                       ),
                     ),
-                  ),
-                  if (controller.engineUpdateMessage != null) ...[
-                    const SizedBox(height: 8),
-                    Text(controller.engineUpdateMessage!),
+                    if (state.engineUpdateMessage != null) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        state.engineUpdateMessage!,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
                   ],
                 ],
               ),
             ),
           ),
-          const SizedBox(height: 12),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'مسار أداة yt-dlp',
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
+          if (!Platform.isAndroid) ...[
+            const SizedBox(height: 12),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'مسار أداة yt-dlp',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: _binaryController,
-                    textDirection: TextDirection.ltr,
-                    decoration: const InputDecoration(
-                      hintText: 'yt-dlp',
-                      prefixIcon: Icon(Icons.terminal_rounded),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: FilledButton.icon(
-                          onPressed: () async {
-                            await controller.setBinaryPath(_binaryController.text);
-                            if (!context.mounted) return;
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  controller.ytdlpAvailable
-                                      ? 'تم التحقق: yt-dlp ${controller.ytdlpVersion}'
-                                      : 'لم يتم العثور على yt-dlp في هذا المسار',
-                                ),
-                                behavior: SnackBarBehavior.floating,
-                              ),
-                            );
-                          },
-                          icon: const Icon(Icons.save_outlined),
-                          label: const Text('حفظ والتحقق'),
+                    const SizedBox(height: 8),
+                    Directionality(
+                      textDirection: TextDirection.ltr,
+                      child: TextField(
+                        controller: _binaryController,
+                        decoration: const InputDecoration(
+                          hintText: 'yt-dlp',
+                          prefixIcon: Icon(Icons.terminal_rounded),
                         ),
                       ),
-                    ],
-                  ),
-                ],
+                    ),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        onPressed: () async {
+                          await controller.setBinaryPath(_binaryController.text);
+                          if (!context.mounted) return;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                controller.ytdlpAvailable
+                                    ? 'تم التحقق: yt-dlp ${controller.ytdlpVersion}'
+                                    : 'لم يتم العثور على yt-dlp في هذا المسار',
+                              ),
+                            ),
+                          );
+                        },
+                        icon: const Icon(Icons.save_outlined),
+                        label: const Text('حفظ والتحقق'),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
+          ],
           const SizedBox(height: 12),
           Card(
-            child: ListTile(
-              leading: const Icon(Icons.folder_outlined),
-              title: const Text('مجلد حفظ الملفات'),
-              subtitle: Text(
-                controller.downloadDirectory,
-                textDirection: TextDirection.ltr,
-              ),
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.folder_outlined),
+                  title: const Text('مجلد حفظ الملفات'),
+                  subtitle: Directionality(
+                    textDirection: TextDirection.ltr,
+                    child: Text(
+                      state.downloadDirectory,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  trailing: IconButton(
+                    tooltip: 'نسخ المسار',
+                    icon: const Icon(Icons.copy_rounded, size: 20),
+                    onPressed: () async {
+                      await Clipboard.setData(
+                        ClipboardData(text: state.downloadDirectory),
+                      );
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('تم نسخ مسار المجلد')),
+                      );
+                    },
+                  ),
+                ),
+                if (Platform.isAndroid && !state.hasStoragePermission) ...[
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: const Icon(
+                      Icons.security_rounded,
+                      color: Colors.orange,
+                    ),
+                    title: const Text('منح صلاحية الوصول للتخزين'),
+                    subtitle: const Text(
+                      'مطلوبة لحفظ الملفات مباشرة في مجلد Downloads العام.',
+                    ),
+                    trailing: FilledButton.tonal(
+                      onPressed: () async {
+                        final granted =
+                            await controller.requestStoragePermission();
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              granted
+                                  ? 'تم منح صلاحية التخزين بنجاح'
+                                  : 'لم تُمنح الصلاحية؛ سيُستخدم مجلد التطبيق الخاص.',
+                            ),
+                          ),
+                        );
+                      },
+                      child: const Text('منح'),
+                    ),
+                  ),
+                ],
+                const Divider(height: 1),
+                ListTile(
+                  leading: Icon(
+                    Icons.delete_sweep_outlined,
+                    color: theme.colorScheme.error,
+                  ),
+                  title: const Text('مسح سجل التنزيلات'),
+                  subtitle: const Text('يزيل العناصر غير النشطة من القائمة فقط'),
+                  onTap: () => _confirmClearHistory(controller),
+                ),
+              ],
             ),
           ),
         ],
@@ -259,13 +405,51 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Widget _qualityChip(
     DownloadController controller,
+    String selectedId,
     String id,
     String label,
   ) {
     return ChoiceChip(
       label: Text(label),
-      selected: controller.defaultQuality == id,
+      selected: selectedId == id,
       onSelected: (_) => controller.setDefaultQuality(id),
+    );
+  }
+}
+
+class _InfoRow extends StatelessWidget {
+  final IconData icon;
+  final Color color;
+  final String label;
+  final String value;
+
+  const _InfoRow({
+    required this.icon,
+    required this.color,
+    required this.label,
+    required this.value,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Icon(icon, size: 18, color: color),
+        const SizedBox(width: 8),
+        Text(
+          '$label:',
+          style: const TextStyle(fontWeight: FontWeight.w600),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            value,
+            style: TextStyle(color: color, fontWeight: FontWeight.w500),
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.end,
+          ),
+        ),
+      ],
     );
   }
 }

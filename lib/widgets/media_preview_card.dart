@@ -5,6 +5,8 @@ import '../models/download_item.dart';
 class MediaPreviewCard extends StatelessWidget {
   final MediaInfo info;
   final MediaFormatOption? selectedFormat;
+  final bool hasFfmpeg;
+  final bool isEnqueuing;
   final ValueChanged<MediaFormatOption> onSelectFormat;
   final VoidCallback onStartDownload;
 
@@ -12,6 +14,8 @@ class MediaPreviewCard extends StatelessWidget {
     super.key,
     required this.info,
     required this.selectedFormat,
+    required this.hasFfmpeg,
+    this.isEnqueuing = false,
     required this.onSelectFormat,
     required this.onStartDownload,
   });
@@ -19,6 +23,8 @@ class MediaPreviewCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final showMp3Warning =
+        selectedFormat != null && selectedFormat!.requiresFfmpeg && !hasFfmpeg;
 
     return Card(
       clipBehavior: Clip.antiAlias,
@@ -33,6 +39,16 @@ class MediaPreviewCard extends StatelessWidget {
                   child: Image.network(
                     info.thumbnailUrl!,
                     fit: BoxFit.cover,
+                    cacheWidth: 1080,
+                    loadingBuilder: (context, child, progress) {
+                      if (progress == null) return child;
+                      return Container(
+                        color: theme.colorScheme.surfaceContainerHighest,
+                        child: const Center(
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                      );
+                    },
                     errorBuilder: (_, __, ___) => Container(
                       color: theme.colorScheme.surfaceContainerHighest,
                       child: const Center(
@@ -41,6 +57,29 @@ class MediaPreviewCard extends StatelessWidget {
                     ),
                   ),
                 ),
+                if (info.platform.isNotEmpty)
+                  PositionedDirectional(
+                    top: 10,
+                    start: 10,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withOpacity(0.72),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        info.platform,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
                 PositionedDirectional(
                   bottom: 10,
                   end: 10,
@@ -112,6 +151,10 @@ class MediaPreviewCard extends StatelessWidget {
                   runSpacing: 8,
                   children: info.formats.map((format) {
                     final isSelected = selectedFormat?.id == format.id;
+                    final sizeText = format.formattedSize;
+                    final chipLabel = sizeText.isEmpty
+                        ? format.label
+                        : '${format.label} • $sizeText';
                     return ChoiceChip(
                       avatar: Icon(
                         format.isAudioOnly
@@ -119,22 +162,65 @@ class MediaPreviewCard extends StatelessWidget {
                             : Icons.videocam_rounded,
                         size: 16,
                       ),
-                      label: Text(format.label),
+                      label: Text(chipLabel),
                       selected: isSelected,
                       onSelected: (_) => onSelectFormat(format),
                     );
                   }).toList(),
                 ),
+                if (showMp3Warning) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.amber.withOpacity(0.14),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: Colors.amber.withOpacity(0.35),
+                      ),
+                    ),
+                    child: const Row(
+                      children: [
+                        Icon(
+                          Icons.info_outline_rounded,
+                          size: 16,
+                          color: Colors.amber,
+                        ),
+                        SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'تحويل الصوت إلى MP3 يتطلب مكتبة FFmpeg؛ سيتم حفظ الصوت بصيغته الأصلية بدون تحويل.',
+                            style: TextStyle(fontSize: 12),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 16),
                 SizedBox(
                   width: double.infinity,
                   height: 48,
                   child: FilledButton.icon(
-                    onPressed: selectedFormat == null ? null : onStartDownload,
-                    icon: const Icon(Icons.download_rounded),
+                    onPressed:
+                        (selectedFormat == null || isEnqueuing)
+                            ? null
+                            : onStartDownload,
+                    icon: isEnqueuing
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.download_rounded),
                     label: Text(
                       'بدء التنزيل (${selectedFormat?.label ?? ''})',
                       style: const TextStyle(fontWeight: FontWeight.bold),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ),
                 ),

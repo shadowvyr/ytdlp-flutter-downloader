@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -12,6 +13,10 @@ class StorageService {
   static const String _binaryPathKey = 'ytdlp_binary_path_v1';
   static const String _maxConcurrentKey = 'max_concurrent_v1';
   static const String _defaultQualityKey = 'default_quality_v1';
+  static const int _maxHistoryItems = 200;
+
+  Map<String, dynamic>? _cache;
+  Future<void> _writeQueue = Future<void>.value();
 
   Future<File> _getPrefsFile() async {
     final dir = await getApplicationSupportDirectory();
@@ -22,30 +27,91 @@ class StorageService {
   }
 
   Future<Map<String, dynamic>> _readStore() async {
+    if (_cache != null) return _cache!;
     try {
       final file = await _getPrefsFile();
-      if (!await file.exists()) return {};
+      if (!await file.exists()) {
+        _cache = <String, dynamic>{};
+        return _cache!;
+      }
       final raw = await file.readAsString();
-      if (raw.trim().isEmpty) return {};
+      if (raw.trim().isEmpty) {
+        _cache = <String, dynamic>{};
+        return _cache!;
+      }
       final decoded = jsonDecode(raw);
       if (decoded is Map<String, dynamic>) {
-        return decoded;
+        _cache = Map<String, dynamic>.from(decoded);
+      } else {
+        _cache = <String, dynamic>{};
       }
-      return {};
     } catch (_) {
-      return {};
+      _cache = <String, dynamic>{};
+    }
+    return _cache!;
+  }
+
+  Future<void> _writeAtomic(Map<String, dynamic> data) async {
+    final file = await _getPrefsFile();
+    final encoded = jsonEncode(data);
+    final tmpFile = File('${file.path}.tmp');
+    try {
+      await tmpFile.writeAsString(encoded, flush: true);
+      await tmpFile.rename(file.path);
+    } catch (_) {
+      try {
+        if (await tmpFile.exists()) {
+          await tmpFile.delete();
+        }
+      } catch (_) {}
+      await file.writeAsString(encoded, flush: true);
     }
   }
 
-  Future<void> _writeStore(Map<String, dynamic> data) async {
+  Future<void> _updateStore(void Function(Map<String, dynamic> store) mutator) {
+    final next = _writeQueue.then((_) async {
+      final store = await _readStore();
+      mutator(store);
+      await _writeAtomic(store);
+    });
+    _writeQueue = next.catchError((_) {});
+    return next;
+  }
+
+  Future<bool> _canWriteToDirectory(String path) async {
     try {
-      final file = await _getPrefsFile();
-      await file.writeAsString(jsonEncode(data), flush: true);
-    } catch (_) {}
+      final dir = Directory(path);
+      if (!await dir.exists()) {
+        await dir.create(recursive: true);
+      }
+      final probe = File(
+        '${dir.path}/.probe_${DateTime.now().microsecondsSinceEpoch}',
+      );
+      await probe.writeAsString('ok', flush: true);
+      await probe.delete();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> hasStoragePermission() async {
+    if (!Platform.isAndroid) return true;
+    if (await _canWriteToDirectory('/storage/emulated/0/Download/YtdlpDownloader')) {
+      return true;
+    }
+    final manage = await Permission.manageExternalStorage.isGranted;
+    if (manage) return true;
+    return await Permission.storage.isGranted;
   }
 
   Future<bool> ensureStoragePermission() async {
     if (!Platform.isAndroid) return true;
+
+    // Avoid jarring Settings redirect when public Downloads folder is already writable.
+    if (await _canWriteToDirectory('/storage/emulated/0/Download/YtdlpDownloader')) {
+      return true;
+    }
 
     final manageStatus = await Permission.manageExternalStorage.status;
     if (manageStatus.isGranted) return true;
@@ -60,22 +126,18 @@ class StorageService {
   Future<String> getDownloadDirectory() async {
     if (Platform.isAndroid) {
       const dedicatedPath = '/storage/emulated/0/Download/YtdlpDownloader';
-      final dir = Directory(dedicatedPath);
-      try {
-        if (!await dir.exists()) {
-          await dir.create(recursive: true);
-        }
+      if (await _canWriteToDirectory(dedicatedPath)) {
         return dedicatedPath;
-      } catch (_) {
-        final fallback = await getExternalStorageDirectory();
-        final path =
-            '${fallback?.path ?? '/storage/emulated/0/Download'}/YtdlpDownloader';
-        final fallbackDir = Directory(path);
-        if (!await fallbackDir.exists()) {
-          await fallbackDir.create(recursive: true);
-        }
-        return path;
       }
+
+      final fallback = await getExternalStorageDirectory();
+      final base = fallback?.path ?? '/storage/emulated/0/Download';
+      final path = '$base/YtdlpDownloader';
+      final fallbackDir = Directory(path);
+      if (!await fallbackDir.exists()) {
+        await fallbackDir.create(recursive: true);
+      }
+      return path;
     }
 
     final downloadsDir = await getDownloadsDirectory();
@@ -93,20 +155,27 @@ class StorageService {
     final raw = store[_historyKey];
     if (raw is! List) return [];
 
-    try {
-      return raw
-          .whereType<Map<String, dynamic>>()
-          .map(DownloadItem.fromJson)
-          .toList();
-    } catch (_) {
-      return [];
+    final items = <DownloadItem>[];
+    for (final entry in raw) {
+      if (entry is Map) {
+        try {
+          items.add(DownloadItem.fromJson(Map<String, dynamic>.from(entry)));
+        } catch (_) {
+          // Skip corrupted record without losing the rest of the history.
+        }
+      }
     }
+    return items;
   }
 
   Future<void> saveHistory(List<DownloadItem> items) async {
-    final store = await _readStore();
-    store[_historyKey] = items.map((e) => e.toJson()).toList();
-    await _writeStore(store);
+    final trimmed = items.length > _maxHistoryItems
+        ? items.take(_maxHistoryItems).toList()
+        : items;
+    final serialized = trimmed.map((e) => e.toJson()).toList();
+    await _updateStore((store) {
+      store[_historyKey] = serialized;
+    });
   }
 
   Future<String> loadThemeMode() async {
@@ -115,9 +184,9 @@ class StorageService {
   }
 
   Future<void> saveThemeMode(String mode) async {
-    final store = await _readStore();
-    store[_themeKey] = mode;
-    await _writeStore(store);
+    await _updateStore((store) {
+      store[_themeKey] = mode;
+    });
   }
 
   Future<String> loadBinaryPath() async {
@@ -126,20 +195,20 @@ class StorageService {
   }
 
   Future<void> saveBinaryPath(String path) async {
-    final store = await _readStore();
-    store[_binaryPathKey] = path;
-    await _writeStore(store);
+    await _updateStore((store) {
+      store[_binaryPathKey] = path;
+    });
   }
 
   Future<int> loadMaxConcurrent() async {
     final store = await _readStore();
-    return (store[_maxConcurrentKey] as num?)?.toInt() ?? 2;
+    return ((store[_maxConcurrentKey] as num?)?.toInt() ?? 2).clamp(1, 5);
   }
 
   Future<void> saveMaxConcurrent(int value) async {
-    final store = await _readStore();
-    store[_maxConcurrentKey] = value;
-    await _writeStore(store);
+    await _updateStore((store) {
+      store[_maxConcurrentKey] = value.clamp(1, 5);
+    });
   }
 
   Future<String> loadDefaultQuality() async {
@@ -148,8 +217,8 @@ class StorageService {
   }
 
   Future<void> saveDefaultQuality(String qualityId) async {
-    final store = await _readStore();
-    store[_defaultQualityKey] = qualityId;
-    await _writeStore(store);
+    await _updateStore((store) {
+      store[_defaultQualityKey] = qualityId;
+    });
   }
 }

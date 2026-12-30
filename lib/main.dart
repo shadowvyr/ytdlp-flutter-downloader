@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 
@@ -24,7 +27,8 @@ class YtdlpDownloaderApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final themeMode = context.watch<DownloadController>().themeMode;
+    final themeMode =
+        context.select<DownloadController, ThemeMode>((c) => c.themeMode);
 
     return MaterialApp(
       title: 'منزّل الوسائط',
@@ -39,6 +43,20 @@ class YtdlpDownloaderApp extends StatelessWidget {
       themeMode: themeMode,
       theme: _buildTheme(Brightness.light),
       darkTheme: _buildTheme(Brightness.dark),
+      builder: (context, child) {
+        final isDark = Theme.of(context).brightness == Brightness.dark;
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: SystemUiOverlayStyle(
+            statusBarColor: Colors.transparent,
+            statusBarIconBrightness:
+                isDark ? Brightness.light : Brightness.dark,
+            systemNavigationBarColor: Colors.transparent,
+            systemNavigationBarIconBrightness:
+                isDark ? Brightness.light : Brightness.dark,
+          ),
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
       home: const MainShellScreen(),
     );
   }
@@ -48,36 +66,45 @@ class YtdlpDownloaderApp extends StatelessWidget {
     final colorScheme = ColorScheme.fromSeed(
       seedColor: const Color(0xFF6366F1),
       brightness: brightness,
-      surface: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
+      surface: isDark ? const Color(0xFF0E131F) : const Color(0xFFF8FAFC),
     );
+
+    final bgColor = isDark ? const Color(0xFF07090F) : const Color(0xFFF1F5F9);
+    final cardColor = isDark ? const Color(0xFF111827) : Colors.white;
 
     return ThemeData(
       useMaterial3: true,
       colorScheme: colorScheme,
-      scaffoldBackgroundColor:
-          isDark ? const Color(0xFF0B1120) : const Color(0xFFF1F5F9),
+      scaffoldBackgroundColor: bgColor,
       appBarTheme: AppBarTheme(
         centerTitle: false,
         elevation: 0,
         scrolledUnderElevation: 0,
-        backgroundColor:
-            isDark ? const Color(0xFF0B1120) : const Color(0xFFF1F5F9),
+        surfaceTintColor: Colors.transparent,
+        backgroundColor: bgColor,
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: isDark ? const Color(0xFF0B0F1A) : Colors.white,
+        surfaceTintColor: Colors.transparent,
+        indicatorColor: colorScheme.primary.withOpacity(0.18),
+        elevation: 0,
       ),
       cardTheme: CardThemeData(
         elevation: 0,
-        color: isDark ? const Color(0xFF1E293B) : Colors.white,
+        surfaceTintColor: Colors.transparent,
+        color: cardColor,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(18),
           side: BorderSide(
             color: isDark
-                ? Colors.white.withOpacity(0.06)
+                ? Colors.white.withOpacity(0.07)
                 : Colors.black.withOpacity(0.06),
           ),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
+        fillColor: isDark ? const Color(0xFF090D16) : const Color(0xFFF8FAFC),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(14),
           borderSide: BorderSide.none,
@@ -86,7 +113,7 @@ class YtdlpDownloaderApp extends StatelessWidget {
           borderRadius: BorderRadius.circular(14),
           borderSide: BorderSide(
             color: isDark
-                ? Colors.white.withOpacity(0.08)
+                ? Colors.white.withOpacity(0.09)
                 : Colors.black.withOpacity(0.08),
           ),
         ),
@@ -94,6 +121,10 @@ class YtdlpDownloaderApp extends StatelessWidget {
           borderRadius: BorderRadius.circular(14),
           borderSide: BorderSide(color: colorScheme.primary, width: 1.5),
         ),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
     );
   }
@@ -108,16 +139,56 @@ class MainShellScreen extends StatefulWidget {
 
 class _MainShellScreenState extends State<MainShellScreen> {
   int _selectedIndex = 0;
+  StreamSubscription<String>? _shareSub;
+  final GlobalKey<HomeScreenState> _homeKey = GlobalKey<HomeScreenState>();
 
-  static const _screens = [
-    HomeScreen(),
-    DownloadsScreen(),
-    SettingsScreen(),
+  late final List<Widget> _screens = [
+    HomeScreen(
+      key: _homeKey,
+      onOpenDownloads: () => _switchTab(1),
+      onOpenSettings: () => _switchTab(2),
+    ),
+    const DownloadsScreen(),
+    const SettingsScreen(),
   ];
 
   @override
+  void initState() {
+    super.initState();
+    final controller = context.read<DownloadController>();
+    _shareSub = controller.sharedTextStream.listen(_handleSharedText);
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final initial = await controller.consumeInitialSharedText();
+      if (initial != null && mounted) {
+        _handleSharedText(initial);
+      }
+    });
+  }
+
+  void _switchTab(int index) {
+    if (_selectedIndex == index) return;
+    FocusScope.of(context).unfocus();
+    setState(() => _selectedIndex = index);
+  }
+
+  void _handleSharedText(String shared) {
+    if (!mounted) return;
+    _switchTab(0);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _homeKey.currentState?.receiveSharedText(shared);
+    });
+  }
+
+  @override
+  void dispose() {
+    _shareSub?.cancel();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final activeCount = context.watch<DownloadController>().activeCount;
+    final activeCount =
+        context.select<DownloadController, int>((c) => c.activeCount);
 
     return Scaffold(
       body: IndexedStack(
@@ -126,9 +197,7 @@ class _MainShellScreenState extends State<MainShellScreen> {
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,
-        onDestinationSelected: (index) {
-          setState(() => _selectedIndex = index);
-        },
+        onDestinationSelected: _switchTab,
         destinations: [
           const NavigationDestination(
             icon: Icon(Icons.link_rounded),

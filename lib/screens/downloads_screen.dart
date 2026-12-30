@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../controllers/download_controller.dart';
-import '../models/download_item.dart';
 import '../widgets/download_task_tile.dart';
 
 class DownloadsScreen extends StatelessWidget {
@@ -10,7 +9,16 @@ class DownloadsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final controller = context.watch<DownloadController>();
+    // Only rebuild lists when list membership, order, or status changes —
+    // individual progress ticks rebuild only their own DownloadTaskTile.
+    context.select<DownloadController, int>((c) => c.listRevision);
+    final controller = context.read<DownloadController>();
+
+    final allIds = controller.items.map((e) => e.id).toList();
+    final activeIds = controller.activeItems.map((e) => e.id).toList();
+    final completedIds = controller.completedItems.map((e) => e.id).toList();
+    final hasFailed = controller.failedOrCanceledCount > 0;
+    final hasCompleted = completedIds.isNotEmpty;
 
     return DefaultTabController(
       length: 3,
@@ -20,19 +28,62 @@ class DownloadsScreen extends StatelessWidget {
             'التنزيلات',
             style: TextStyle(fontWeight: FontWeight.bold),
           ),
-          bottom: const TabBar(
+          actions: [
+            if (hasFailed || hasCompleted)
+              PopupMenuButton<String>(
+                tooltip: 'خيارات القائمة',
+                onSelected: (value) async {
+                  if (value == 'retry_failed') {
+                    controller.retryAllFailed();
+                  } else if (value == 'clear_completed') {
+                    await controller.clearCompleted();
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('تم مسح التنزيلات المكتملة من السجل'),
+                      ),
+                    );
+                  }
+                },
+                itemBuilder: (_) => [
+                  if (hasFailed)
+                    const PopupMenuItem(
+                      value: 'retry_failed',
+                      child: Row(
+                        children: [
+                          Icon(Icons.refresh_rounded, size: 20),
+                          SizedBox(width: 10),
+                          Text('إعادة محاولة الفاشلة'),
+                        ],
+                      ),
+                    ),
+                  if (hasCompleted)
+                    const PopupMenuItem(
+                      value: 'clear_completed',
+                      child: Row(
+                        children: [
+                          Icon(Icons.cleaning_services_outlined, size: 20),
+                          SizedBox(width: 10),
+                          Text('مسح المكتملة من السجل'),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+          ],
+          bottom: TabBar(
             tabs: [
-              Tab(text: 'الكل'),
-              Tab(text: 'النشطة'),
-              Tab(text: 'المكتملة'),
+              Tab(text: 'الكل (${allIds.length})'),
+              Tab(text: 'النشطة (${activeIds.length})'),
+              Tab(text: 'المكتملة (${completedIds.length})'),
             ],
           ),
         ),
         body: TabBarView(
           children: [
-            _DownloadsList(items: controller.items),
-            _DownloadsList(items: controller.activeItems),
-            _DownloadsList(items: controller.completedItems),
+            _DownloadsList(taskIds: allIds),
+            _DownloadsList(taskIds: activeIds),
+            _DownloadsList(taskIds: completedIds),
           ],
         ),
       ),
@@ -41,15 +92,15 @@ class DownloadsScreen extends StatelessWidget {
 }
 
 class _DownloadsList extends StatelessWidget {
-  final List<DownloadItem> items;
+  final List<String> taskIds;
 
-  const _DownloadsList({required this.items});
+  const _DownloadsList({required this.taskIds});
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
 
-    if (items.isEmpty) {
+    if (taskIds.isEmpty) {
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(32),
@@ -83,11 +134,15 @@ class _DownloadsList extends StatelessWidget {
     }
 
     return ListView.separated(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
-      itemCount: items.length,
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+      itemCount: taskIds.length,
       separatorBuilder: (_, __) => const SizedBox(height: 10),
       itemBuilder: (context, index) {
-        return DownloadTaskTile(item: items[index]);
+        final id = taskIds[index];
+        return DownloadTaskTile(
+          key: ValueKey(id),
+          taskId: id,
+        );
       },
     );
   }
