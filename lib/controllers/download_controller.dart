@@ -18,6 +18,8 @@ class DownloadController extends ChangeNotifier {
   String _downloadDirectory = '';
   String _ytdlpVersion = 'غير معروف';
   bool _ytdlpAvailable = false;
+  bool _isUpdatingEngine = false;
+  String? _engineUpdateMessage;
   ThemeMode _themeMode = ThemeMode.dark;
   int _maxConcurrent = 2;
   String _defaultQuality = 'best';
@@ -31,6 +33,8 @@ class DownloadController extends ChangeNotifier {
   String get ytdlpPath => _ytdlp.binaryPath;
   String get ytdlpVersion => _ytdlpVersion;
   bool get ytdlpAvailable => _ytdlpAvailable;
+  bool get isUpdatingEngine => _isUpdatingEngine;
+  String? get engineUpdateMessage => _engineUpdateMessage;
   ThemeMode get themeMode => _themeMode;
   int get maxConcurrent => _maxConcurrent;
   String get defaultQuality => _defaultQuality;
@@ -242,6 +246,25 @@ class DownloadController extends ChangeNotifier {
     _themeMode = mode;
     await _storage.saveThemeMode(mode.name);
     notifyListeners();
+  }
+
+  Future<void> updateEngine() async {
+    if (_isUpdatingEngine) return;
+    _isUpdatingEngine = true;
+    _engineUpdateMessage = null;
+    notifyListeners();
+    try {
+      final status = await _ytdlp.updateEngine();
+      _engineUpdateMessage = status == null
+          ? 'تحديث المحرك متاح على أندرويد فقط.'
+          : 'اكتمل فحص التحديث: $status';
+      await checkYtdlpStatus();
+    } catch (e) {
+      _engineUpdateMessage = 'تعذر تحديث المحرك: ${e.toString().replaceFirst('Exception: ', '')}';
+    } finally {
+      _isUpdatingEngine = false;
+      notifyListeners();
+    }
   }
 
   Future<void> setBinaryPath(String path) async {
