@@ -143,6 +143,61 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
+                    'محرك التنزيل',
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Text('الإصدار الحالي: ${controller.ytdlpVersion}'),
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    width: double.infinity,
+                    child: FilledButton.icon(
+                      onPressed: controller.isUpdatingEngine
+                          ? null
+                          : () async {
+                              await controller.updateEngine();
+                              if (!context.mounted) return;
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    controller.engineUpdateMessage ?? 'انتهى تحديث المحرك.',
+                                  ),
+                                  behavior: SnackBarBehavior.floating,
+                                ),
+                              );
+                            },
+                      icon: controller.isUpdatingEngine
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.system_update_alt),
+                      label: Text(
+                        controller.isUpdatingEngine
+                            ? 'جارٍ تحديث المحرك...'
+                            : 'تحديث محرك yt-dlp',
+                      ),
+                    ),
+                  ),
+                  if (controller.engineUpdateMessage != null) ...[
+                    const SizedBox(height: 8),
+                    Text(controller.engineUpdateMessage!),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
                     'مسار أداة yt-dlp',
                     style: theme.textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.bold,
