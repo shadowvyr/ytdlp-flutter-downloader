@@ -1,2 +1,2 @@
-# FFmpeg (ffmpeg:0.18.1) is now pulled automatically from Maven Central via android/app/build.gradle.
-# Only place extra .jar libraries here; do not add ffmpeg-0.18.1.aar to avoid duplicate class errors.
+# Place your pre-downloaded ffmpeg-0.18.1.aar in this directory.
+# Gradle loads local .aar/.jar files here offline without downloading FFmpeg from Maven Central.

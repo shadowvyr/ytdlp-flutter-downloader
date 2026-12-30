@@ -60,9 +60,8 @@ flutter {
 
 dependencies {
     implementation 'io.github.junkfood02.youtubedl-android:library:0.18.1'
-    implementation 'io.github.junkfood02.youtubedl-android:ffmpeg:0.18.1'
-    // Keep support for optional local .jar files without conflicting with Maven ffmpeg AAR.
-    implementation fileTree(dir: 'libs', include: ['*.jar'])
+    // Load local ffmpeg-0.18.1.aar (or extracted .jar) from android/app/libs/ without downloading from Maven Central.
+    implementation fileTree(dir: 'libs', include: ['*.jar', '*.aar'])
 
     // FlutterActivity exposes LifecycleOwner as a supertype.
     implementation 'androidx.lifecycle:lifecycle-common:2.8.7'
